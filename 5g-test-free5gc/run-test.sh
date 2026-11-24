@@ -15,7 +15,7 @@ vpp() { docker compose exec -T upf vppctl "$@" </dev/null || true; }
 fail() { printf '\033[1;31mFAIL:\033[0m %s\n' "$*" >&2; exit 1; }
 
 # The Open5GS stack uses the same addresses; only one can be up.
-(cd ../5g-test && docker compose down) >/dev/null 2>&1 || true
+(cd ../5g-test-open5gs && docker compose down) >/dev/null 2>&1 || true
 docker compose down -v >/dev/null 2>&1 || true
 
 step "Starting database, UPF, data network, NRF and web console"

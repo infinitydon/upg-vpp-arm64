@@ -44,14 +44,15 @@ networks. The UPF uses the container interfaces through AF_PACKET (no DPDK,
 no hugepages), so throughput figures from these tests are not benchmarks.
 
 ```bash
-./5g-test/run-test.sh             # Open5GS 2.8.0
+./5g-test-open5gs/run-test.sh     # Open5GS 2.8.0
 ./5g-test-free5gc/run-test.sh     # free5GC v4.3.0
-./5g-test/run-test.sh down        # stop (same for the other stack)
+./5g-test-open5gs/run-test.sh down   # stop (same for the other stack)
 ```
 
 Each run checks the PFCP association, UE registration, PDU session, ping and
 TCP (iperf3) through the UPF. The stacks share addresses, so starting one
-stops the other. `UPF_IMAGE=<image> ./run-test.sh` tests a different image.
+stops the other. They pull the published arm64 image by default; to test a
+local build, run `UPF_IMAGE=upg-vpp:v2.0.0_release ./run-test.sh`.
 
 Control-plane settings the UPF depends on:
 

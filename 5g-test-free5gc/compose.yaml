@@ -1,5 +1,5 @@
 # free5GC 5G core (control plane only) + Travelping UPF (arm64 build) + UERANSIM.
-# Same layout and addresses as ../5g-test (Open5GS); run one stack at a time.
+# Same layout and addresses as ../5g-test-open5gs (Open5GS); run one stack at a time.
 #
 #   core 10.100.0.0/24  SBI/N2 and the simulated radio link
 #   n4   10.100.4.0/24  SMF  <-> UPF   (PFCP)
@@ -27,11 +27,11 @@ services:
 
   upf:
     build:
-      context: ../5g-test/upf
-      args: { UPF_IMAGE: "${UPF_IMAGE:-upg-vpp:v2.0.0_release}" }
+      context: ../5g-test-open5gs/upf
+      args: { UPF_IMAGE: "${UPF_IMAGE:-ghcr.io/infinitydon/upg-vpp:v2.0.0_release-arm64}" }
     privileged: true
     entrypoint: ["/cfg/start.sh"]
-    volumes: ["../5g-test/upf:/cfg:ro"]
+    volumes: ["../5g-test-open5gs/upf:/cfg:ro"]
     networks:
       n3: { ipv4_address: 10.100.3.2 }
       n4: { ipv4_address: 10.100.4.2 }

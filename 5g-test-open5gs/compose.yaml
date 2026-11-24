@@ -4,7 +4,7 @@
 #   n4   10.100.4.0/24  SMF  <-> UPF   (PFCP)
 #   n3   10.100.3.0/24  gNB  <-> UPF   (GTP-U)
 #   n6   10.100.6.0/24  UPF  <-> data network
-name: upf-5g-test
+name: upf-open5gs-test
 
 services:
   mongo:
@@ -15,7 +15,7 @@ services:
   upf:
     build:
       context: ./upf
-      args: { UPF_IMAGE: "${UPF_IMAGE:-upg-vpp:v2.0.0_release}" }
+      args: { UPF_IMAGE: "${UPF_IMAGE:-ghcr.io/infinitydon/upg-vpp:v2.0.0_release-arm64}" }
     privileged: true
     entrypoint: ["/cfg/start.sh"]
     volumes: ["./upf:/cfg:ro"]

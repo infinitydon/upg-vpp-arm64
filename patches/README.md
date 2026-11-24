@@ -2,7 +2,7 @@
 
 These are applied to the upg-vpp checkout by default. They are not ARM
 specific: they fix PFCP behaviour in UPG-VPP v2.0.0 that stops it working
-with Open5GS 2.8.0 (0001, 0002; test in `5g-test/`) or free5GC v4.3.0 (0003;
+with Open5GS 2.8.0 (0001, 0002; test in `5g-test-open5gs/`) or free5GC v4.3.0 (0003;
 test in `5g-test-free5gc/`) as the control plane.
 
 | Patch | Problem in v2.0.0 | Change |
