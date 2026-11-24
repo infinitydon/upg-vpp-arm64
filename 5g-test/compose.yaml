@@ -1,0 +1,76 @@
+# Open5GS 5G core (control plane only) + Travelping UPF (arm64 build) + UERANSIM.
+#
+#   core 10.100.0.0/24  SBI/N2 and the simulated radio link
+#   n4   10.100.4.0/24  SMF  <-> UPF   (PFCP)
+#   n3   10.100.3.0/24  gNB  <-> UPF   (GTP-U)
+#   n6   10.100.6.0/24  UPF  <-> data network
+name: upf-5g-test
+
+services:
+  mongo:
+    image: mongo:6.0
+    command: ["--bind_ip_all", "--quiet", "--logpath", "/dev/null"]
+    networks: { core: { ipv4_address: 10.100.0.2 } }
+
+  upf:
+    build:
+      context: ./upf
+      args: { UPF_IMAGE: "${UPF_IMAGE:-upg-vpp:v2.0.0_release}" }
+    privileged: true
+    entrypoint: ["/cfg/start.sh"]
+    volumes: ["./upf:/cfg:ro"]
+    networks:
+      n3: { ipv4_address: 10.100.3.2 }
+      n4: { ipv4_address: 10.100.4.2 }
+      n6: { ipv4_address: 10.100.6.2 }
+
+  dn:                       # data network: NAT gateway behind the UPF's N6
+    image: nicolaka/netshoot:v0.14
+    cap_add: [NET_ADMIN]
+    sysctls: { net.ipv4.ip_forward: "1" }
+    command:
+      - sh
+      - -c
+      - |
+        ip route add 10.45.0.0/16 via 10.100.6.2
+        iptables -t nat -A POSTROUTING -s 10.45.0.0/16 -j MASQUERADE
+        exec sleep infinity
+    networks: { n6: { ipv4_address: 10.100.6.100 } }
+
+  open5gs:
+    build: ./open5gs
+    entrypoint: ["/cfg/start.sh"]
+    volumes: ["./open5gs:/cfg:ro"]
+    depends_on: [mongo, upf]
+    healthcheck:            # AMF is listening for the gNB (SCTP 38412)
+      test: ["CMD-SHELL", "grep -q ' 38412 ' /proc/net/sctp/eps"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    networks:
+      core: { ipv4_address: 10.100.0.10 }
+      n4: { ipv4_address: 10.100.4.10 }
+
+  gnb:
+    image: gradiant/ueransim:3.2.6
+    entrypoint: ["nr-gnb", "-c", "/cfg/gnb.yaml"]
+    volumes: ["./ueransim:/cfg:ro"]
+    depends_on: { open5gs: { condition: service_healthy } }
+    networks:
+      core: { ipv4_address: 10.100.0.20 }
+      n3: { ipv4_address: 10.100.3.20 }
+
+  ue:
+    image: gradiant/ueransim:3.2.6
+    entrypoint: ["nr-ue", "-c", "/cfg/ue.yaml"]
+    volumes: ["./ueransim:/cfg:ro"]
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/net/tun"]
+    depends_on: [gnb]
+    networks: { core: { ipv4_address: 10.100.0.30 } }
+
+networks:
+  core: { ipam: { config: [{ subnet: 10.100.0.0/24 }] } }
+  n3: { ipam: { config: [{ subnet: 10.100.3.0/24 }] } }
+  n4: { ipam: { config: [{ subnet: 10.100.4.0/24 }] } }
+  n6: { ipam: { config: [{ subnet: 10.100.6.0/24 }] } }

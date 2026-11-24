@@ -1,0 +1,21 @@
+diff --git a/upf-plugin/upf/sxu/upf_sxu_1_provide_actions.c b/upf-plugin/upf/sxu/upf_sxu_1_provide_actions.c
+index 968bcbe..1a051a7 100644
+--- a/upf-plugin/upf/sxu/upf_sxu_1_provide_actions.c
++++ b/upf-plugin/upf/sxu/upf_sxu_1_provide_actions.c
+@@ -743,6 +743,16 @@ _upf_sxu_with_apply_action (upf_sxu_t *sxu, sxu_far_t *far,
+       far->apply_action = UPF_FAR_ACTION_DROP;
+       break;
+     default:
++      /* Interop (Open5GS): the SMF creates the downlink FAR with BUFF|NOCP
++       * until the gNB tunnel is known. Buffering is not implemented, so do
++       * what UPG-VPP 1.x did and simply not forward until the FAR is updated
++       * to FORW. */
++      if ((apply_action & PFCP_F_APPLY_BUFF) &&
++          !(apply_action & PFCP_F_APPLY_FORW))
++        {
++          far->apply_action = UPF_FAR_ACTION_DROP;
++          break;
++        }
+       // unsupported apply action
+       return upf_sxu_far_error_set_by_xid (
+         sxu, ~0, PFCP_CAUSE_RULE_CREATION_MODIFICATION_FAILURE,

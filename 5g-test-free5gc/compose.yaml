@@ -1,0 +1,158 @@
+# free5GC 5G core (control plane only) + Travelping UPF (arm64 build) + UERANSIM.
+# Same layout and addresses as ../5g-test (Open5GS); run one stack at a time.
+#
+#   core 10.100.0.0/24  SBI/N2 and the simulated radio link
+#   n4   10.100.4.0/24  SMF  <-> UPF   (PFCP)
+#   n3   10.100.3.0/24  gNB  <-> UPF   (GTP-U)
+#   n6   10.100.6.0/24  UPF  <-> data network
+name: upf-free5gc-test
+
+x-nf: &nf
+  volumes:
+    - ./free5gc/config:/free5gc/config:ro
+    - certs:/free5gc/cert      # the NRF regenerates its certificate here at start
+  environment: { GIN_MODE: release, DB_URI: "mongodb://db/free5gc" }
+
+services:
+  db:
+    image: mongo:6.0
+    command: ["--bind_ip_all", "--quiet", "--logpath", "/dev/null"]
+    networks: { core: { aliases: [db] } }
+
+  certs:                    # copy the free5GC test certificates into a scratch volume
+    image: nicolaka/netshoot:v0.14
+    network_mode: none
+    command: ["sh", "-c", "cp /src/* /cert/"]
+    volumes: ["./free5gc/cert:/src:ro", "certs:/cert"]
+
+  upf:
+    build:
+      context: ../5g-test/upf
+      args: { UPF_IMAGE: "${UPF_IMAGE:-upg-vpp:v2.0.0_release}" }
+    privileged: true
+    entrypoint: ["/cfg/start.sh"]
+    volumes: ["../5g-test/upf:/cfg:ro"]
+    networks:
+      n3: { ipv4_address: 10.100.3.2 }
+      n4: { ipv4_address: 10.100.4.2 }
+      n6: { ipv4_address: 10.100.6.2 }
+
+  dn:                       # data network: NAT gateway behind the UPF's N6
+    image: nicolaka/netshoot:v0.14
+    cap_add: [NET_ADMIN]
+    sysctls: { net.ipv4.ip_forward: "1" }
+    command:
+      - sh
+      - -c
+      - |
+        ip route add 10.60.0.0/16 via 10.100.6.2
+        iptables -t nat -A POSTROUTING -s 10.60.0.0/16 -j MASQUERADE
+        exec sleep infinity
+    networks: { n6: { ipv4_address: 10.100.6.100 } }
+
+  webui:                    # subscriber provisioning API and CHF billing server
+    <<: *nf
+    image: free5gc/webui:${FREE5GC_TAG:-v4.3.0}
+    command: ./webui -c ./config/webuicfg.yaml
+    ports: ["127.0.0.1:${WEBUI_PORT:-15000}:5000"]
+    depends_on: [db, nrf]
+    networks: { core: { aliases: [webui] } }
+
+  nrf:
+    <<: *nf
+    image: free5gc/nrf:${FREE5GC_TAG:-v4.3.0}
+    command: ./nrf -c ./config/nrfcfg.yaml
+    depends_on: { db: { condition: service_started }, certs: { condition: service_completed_successfully } }
+    networks: { core: { aliases: [nrf.free5gc.org] } }
+
+  amf:
+    <<: *nf
+    image: free5gc/amf:${FREE5GC_TAG:-v4.3.0}
+    command: ./amf -c ./config/amfcfg.yaml
+    depends_on: [nrf]
+    healthcheck:            # AMF is listening for the gNB (SCTP 38412)
+      test: ["CMD-SHELL", "grep -q ' 38412 ' /proc/net/sctp/eps"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    networks: { core: { ipv4_address: 10.100.0.10, aliases: [amf.free5gc.org] } }
+
+  ausf:
+    <<: *nf
+    image: free5gc/ausf:${FREE5GC_TAG:-v4.3.0}
+    command: ./ausf -c ./config/ausfcfg.yaml
+    depends_on: [nrf]
+    networks: { core: { aliases: [ausf.free5gc.org] } }
+
+  nssf:
+    <<: *nf
+    image: free5gc/nssf:${FREE5GC_TAG:-v4.3.0}
+    command: ./nssf -c ./config/nssfcfg.yaml
+    depends_on: [nrf]
+    networks: { core: { aliases: [nssf.free5gc.org] } }
+
+  pcf:
+    <<: *nf
+    image: free5gc/pcf:${FREE5GC_TAG:-v4.3.0}
+    command: ./pcf -c ./config/pcfcfg.yaml
+    depends_on: [nrf]
+    networks: { core: { aliases: [pcf.free5gc.org] } }
+
+  smf:
+    <<: *nf
+    image: free5gc/smf:${FREE5GC_TAG:-v4.3.0}
+    command: ./smf -c ./config/smfcfg.yaml -u ./config/uerouting.yaml
+    depends_on: [nrf, upf]
+    networks:
+      core: { aliases: [smf.free5gc.org] }
+      n4: { ipv4_address: 10.100.4.10 }
+
+  udm:
+    <<: *nf
+    image: free5gc/udm:${FREE5GC_TAG:-v4.3.0}
+    command: ./udm -c ./config/udmcfg.yaml
+    depends_on: [nrf]
+    networks: { core: { aliases: [udm.free5gc.org] } }
+
+  udr:
+    <<: *nf
+    image: free5gc/udr:${FREE5GC_TAG:-v4.3.0}
+    command: ./udr -c ./config/udrcfg.yaml
+    depends_on: [nrf]
+    networks: { core: { aliases: [udr.free5gc.org] } }
+
+  chf:
+    <<: *nf
+    image: free5gc/chf:${FREE5GC_TAG:-v4.3.0}
+    command: ./chf -c ./config/chfcfg.yaml
+    depends_on: [nrf, webui]
+    networks: { core: { aliases: [chf.free5gc.org] } }
+
+  gnb:
+    image: gradiant/ueransim:3.2.6
+    entrypoint: ["nr-gnb", "-c", "/cfg/gnb.yaml"]
+    volumes: ["./ueransim:/cfg:ro"]
+    depends_on: { amf: { condition: service_healthy } }
+    networks:
+      core: { ipv4_address: 10.100.0.20 }
+      n3: { ipv4_address: 10.100.3.20 }
+
+  ue:
+    image: gradiant/ueransim:3.2.6
+    entrypoint: ["nr-ue", "-c", "/cfg/ue.yaml"]
+    volumes: ["./ueransim:/cfg:ro"]
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/net/tun"]
+    depends_on: [gnb]
+    networks: { core: { ipv4_address: 10.100.0.30 } }
+
+volumes:
+  certs:
+
+networks:
+  # Services without a fixed address get one from the upper half, so they
+  # cannot take the AMF's, gNB's or UE's.
+  core: { ipam: { config: [{ subnet: 10.100.0.0/24, ip_range: 10.100.0.128/25 }] } }
+  n3: { ipam: { config: [{ subnet: 10.100.3.0/24 }] } }
+  n4: { ipam: { config: [{ subnet: 10.100.4.0/24 }] } }
+  n6: { ipam: { config: [{ subnet: 10.100.6.0/24 }] } }

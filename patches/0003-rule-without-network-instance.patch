@@ -1,0 +1,45 @@
+--- a/upf-plugin/upf/pfcp/upf_nwi.c
++++ b/upf-plugin/upf/pfcp/upf_nwi.c
+@@ -217,6 +217,14 @@
+   uword *p;
+ 
+   p = hash_get_mem (um->nwi_index_by_name, name);
++  if (!p && !vec_len (name) && pool_elts (um->nwis) == 1)
++    {
++      /* No Network Instance in the rule and no default NWI: when exactly
++       * one NWI is configured it is the only possible meaning. */
++      upf_nwi_t *only;
++      pool_foreach (only, um->nwis)
++        return only;
++    }
+   if (!p)
+     return NULL;
+ 
+--- a/upf-plugin/upf/sxu/upf_sxu_1_provide_actions.c
++++ b/upf-plugin/upf/sxu/upf_sxu_1_provide_actions.c
+@@ -284,8 +284,10 @@
+           sxu, ~0, PFCP_CAUSE_RULE_CREATION_MODIFICATION_FAILURE,
+           PFCP_IE_NETWORK_INSTANCE, "no such NWI is configured");
+     }
+-  else
+-    nwi = upf_nwi_get_by_name (NULL); // Use default NWI
++  else if ((nwi = upf_nwi_get_by_name (NULL)) == NULL) // Use default NWI
++    return upf_sxu_pdr_error_set_by_xid (
++      sxu, ~0, PFCP_CAUSE_RULE_CREATION_MODIFICATION_FAILURE,
++      PFCP_IE_NETWORK_INSTANCE, "no default NWI is configured");
+ 
+   el->pdi.nwi_id = nwi - um->nwis;
+ 
+@@ -575,8 +577,10 @@
+           sxu, ~0, PFCP_CAUSE_RULE_CREATION_MODIFICATION_FAILURE,
+           PFCP_IE_NETWORK_INSTANCE, "no such NWI is configured");
+     }
+-  else
+-    nwi = upf_nwi_get_by_name (NULL); // Use default NWI
++  else if ((nwi = upf_nwi_get_by_name (NULL)) == NULL) // Use default NWI
++    return upf_sxu_far_error_set_by_xid (
++      sxu, ~0, PFCP_CAUSE_RULE_CREATION_MODIFICATION_FAILURE,
++      PFCP_IE_NETWORK_INSTANCE, "no default NWI is configured");
+ 
+   el->fp.nwi_id = nwi - um->nwis;
+ 

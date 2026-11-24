@@ -1,0 +1,40 @@
+logger:
+  file:
+    path: /var/log/open5gs/smf.log
+
+global:
+  max:
+    ue: 1024
+  parameter:
+    use_upg_vpp: true     # required for Travelping UPG-VPP
+
+smf:
+  sbi:
+    server:
+      - address: 127.0.0.4
+        port: 7777
+    client:
+      scp:
+        - uri: http://127.0.0.200:7777
+  pfcp:
+    server:
+      - address: 10.100.4.10
+    client:
+      upf:
+        - address: 10.100.4.2      # Travelping UPF, N4
+          dnn: internet
+  gtpu:
+    server:
+      - address: 10.100.4.10
+  metrics:
+    server:
+      - address: 127.0.0.4
+        port: 9090
+  session:
+    - subnet: 10.45.0.0/16
+      gateway: 10.45.0.1
+      dnn: internet
+  dns:
+    - 8.8.8.8
+    - 8.8.4.4
+  mtu: 1400

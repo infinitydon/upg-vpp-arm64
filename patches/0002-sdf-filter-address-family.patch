@@ -1,0 +1,31 @@
+diff --git a/upf-plugin/upf/sxu/upf_sxu_3_compile_rules.c b/upf-plugin/upf/sxu/upf_sxu_3_compile_rules.c
+index a017292..10de03f 100644
+--- a/upf-plugin/upf/sxu/upf_sxu_3_compile_rules.c
++++ b/upf-plugin/upf/sxu/upf_sxu_3_compile_rules.c
+@@ -132,11 +132,24 @@ _upf_sxu_stage_3_compile_pdr (upf_sxu_t *sxu, u8 xid, sxu_slot_pdr_t *slot,
+ 
+   if (is_valid_id (pdr.acl_cached_id))
+     {
++      /* A PDR that has SDF filters, none of which apply to an address
++       * family, must not receive that family. Otherwise the empty list is
++       * read as "no filters, match any" and e.g. an IPv6-only filter on a
++       * PDR without UE IP (Open5GS router solicitation rule) captures all
++       * IPv4 traffic. */
+       if (is_tep_can_ip4)
+-        pdr.acls4 = upf_acl_cache_ensure4 (pdr.acl_cached_id);
++        {
++          pdr.acls4 = upf_acl_cache_ensure4 (pdr.acl_cached_id);
++          if (!pdr.acls4.len)
++            pdr.can_recv_ip4 = 0;
++        }
+ 
+       if (is_tep_can_ip6)
+-        pdr.acls6 = upf_acl_cache_ensure6 (pdr.acl_cached_id);
++        {
++          pdr.acls6 = upf_acl_cache_ensure6 (pdr.acl_cached_id);
++          if (!pdr.acls6.len)
++            pdr.can_recv_ip6 = 0;
++        }
+     }
+ 
+   *result = pdr;

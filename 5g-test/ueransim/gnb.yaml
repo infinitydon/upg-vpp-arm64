@@ -1,0 +1,14 @@
+mcc: '999'
+mnc: '70'
+nci: '0x000000010'
+idLength: 32
+tac: 1
+linkIp: 10.100.0.20     # radio link simulation (UE <-> gNB)
+ngapIp: 10.100.0.20     # N2
+gtpIp: 10.100.3.20      # N3
+amfConfigs:
+  - address: 10.100.0.10
+    port: 38412
+slices:
+  - sst: 1
+ignoreStreamIds: true
