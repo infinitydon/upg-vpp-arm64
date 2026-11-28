@@ -1,0 +1,21 @@
+# Overlay for either test stack: run the UPF on DPDK inside the upf-dpdk Lima VM.
+# Used by ./run-test.sh together with ../5g-test-open5gs/compose.yaml or
+# ../5g-test-free5gc/compose.yaml (relative paths below are relative to those).
+services:
+  upf:
+    entrypoint: ["/dpdk/start.sh"]
+    # No kernel interfaces: VPP owns the three DPDK NICs directly.
+    network_mode: none
+    networks: !reset null
+    volumes:
+      - ../5g-test-dpdk/upf:/dpdk:ro
+      - /dev/hugepages:/dev/hugepages
+      - /run/upf-dpdk:/run/upf-dpdk:ro
+
+# The gNB, SMF and data network reach the UPF's NICs through the VM's eth0,
+# which is on the same virtual switch. One ipvlan network carries all three
+# subnets, because Docker allows only one such network per parent interface.
+networks:
+  n3: !override { external: true, name: upf-dpdk-peer }
+  n4: !override { external: true, name: upf-dpdk-peer }
+  n6: !override { external: true, name: upf-dpdk-peer }

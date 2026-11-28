@@ -38,8 +38,8 @@
       "singleNssais": []
     },
     "subscribedUeAmbr": {
-      "downlink": "2 Gbps",
-      "uplink": "1 Gbps"
+      "downlink": "10 Gbps",
+      "uplink": "10 Gbps"
     }
   },
   "SessionManagementSubscriptionData": [
@@ -64,8 +64,8 @@
             ]
           },
           "sessionAmbr": {
-            "uplink": "200 Mbps",
-            "downlink": "100 Mbps"
+            "uplink": "10 Gbps",
+            "downlink": "10 Gbps"
           },
           "5gQosProfile": {
             "5qi": 9,

@@ -1,0 +1,49 @@
+# Lima VM for testing the Travelping UPF with DPDK on an Apple Silicon Mac.
+#
+# OrbStack's shared kernel has no hugepages and no PCI NICs, so DPDK cannot run
+# there. This VM has its own kernel, 2 MB hugepages and virtio-net PCI NICs.
+# ./run-test.sh creates and starts it; by hand:
+#
+#   limactl start --name upf-dpdk --tty=false ./lima-upf-dpdk.yaml
+#
+# Apple's vz backend allows four NICs, all on Lima's "user-v2" virtual switch:
+#   eth0                  the VM's own NIC; the gNB, SMF and data-network
+#                         containers reach the UPF through it (ipvlan)
+#   n3dpdk/n4dpdk/n6dpdk  taken from the kernel at boot and given to VPP
+#                         through DPDK (vfio-pci, no-IOMMU mode)
+minimumLimaVersion: 2.0.0
+base:
+- template:docker-rootful
+
+vmType: vz
+cpus: 4
+memory: 6GiB
+disk: 30GiB
+
+networks:
+- { lima: user-v2 }      # the first user-v2 entry becomes eth0
+- { lima: user-v2, interface: n3dpdk, macAddress: "52:55:55:64:03:02", metric: 300 }
+- { lima: user-v2, interface: n4dpdk, macAddress: "52:55:55:64:04:02", metric: 300 }
+- { lima: user-v2, interface: n6dpdk, macAddress: "52:55:55:64:06:02", metric: 300 }
+
+provision:
+- mode: system           # runs on every boot
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    sysctl -w vm.nr_hugepages=1024          # 2 GB of 2 MB pages
+    modprobe ipvlan
+    modprobe vfio-pci
+    # The VM has no IOMMU; DPDK then needs vfio's no-IOMMU mode.
+    echo 1 > /sys/module/vfio/parameters/enable_unsafe_noiommu_mode
+    mkdir -p /run/upf-dpdk
+    for dev in n3dpdk n4dpdk n6dpdk; do
+      [[ -e "/sys/class/net/${dev}" ]] || continue      # already handed over
+      pci="$(basename "$(readlink -f "/sys/class/net/${dev}/device/..")")"
+      ip link set "${dev}" down
+      echo "${pci}" > "/sys/bus/pci/devices/${pci}/driver/unbind"
+      echo vfio-pci > "/sys/bus/pci/devices/${pci}/driver_override"
+      echo "${pci}" > /sys/bus/pci/drivers_probe
+      # "<VPP interface name> <PCI address>", read by upf/start.sh
+      echo "${dev%dpdk} ${pci}" >> /run/upf-dpdk/devices
+    done

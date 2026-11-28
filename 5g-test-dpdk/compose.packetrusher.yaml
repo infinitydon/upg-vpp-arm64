@@ -1,0 +1,18 @@
+# Overlay: PacketRusher instead of UERANSIM as gNB and UE (RAN=packetrusher ./run-test.sh).
+# UERANSIM moves every packet through user space and tops out near 100 Mbit/s;
+# PacketRusher's eBPF user plane runs in the kernel (needs Linux 6.6 or newer).
+services:
+  gnb:                      # one process: gNB and UE, with the UE's tunnel device
+    image: packetrusher:7836091
+    build:
+      context: https://github.com/HewlettPackard/PacketRusher.git#78360917e6f7a3b21a5e6846d2f794c4dc08b20c
+      dockerfile: docker/Dockerfile
+      args: { VERSION: "7836091" }
+    entrypoint: ["/packetrusher/packetrusher", "--config", "/pr/${PR_CONFIG:-open5gs}.yml",
+                 "--tunnel-backend", "${PR_TUNNEL:-ebpf}", "ue"]
+    privileged: true        # loads eBPF programs, creates the tunnel devices
+    stop_signal: SIGINT
+    volumes:
+      - ../5g-test-dpdk/packetrusher:/pr:ro
+  ue:
+    scale: 0                # not started; still removed by "down" after a UERANSIM run

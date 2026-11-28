@@ -1,5 +1,6 @@
 // Same document that open5gs-dbctl "add" creates. Matches ueransim/ue.yaml.
-const ambr = { downlink: { value: NumberInt(1), unit: NumberInt(3) }, uplink: { value: NumberInt(1), unit: NumberInt(3) } };
+// 10 Gbit/s (unit 3 = Gbps), so the rate limit is not what the test measures.
+const ambr = { downlink: { value: NumberInt(10), unit: NumberInt(3) }, uplink: { value: NumberInt(10), unit: NumberInt(3) } };
 db.subscribers.updateOne({ imsi: "999700000000001" }, { $setOnInsert: {
   schema_version: NumberInt(1), imsi: "999700000000001",
   msisdn: [], imeisv: [], mme_host: [], mm_realm: [], purge_flag: [],

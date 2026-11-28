@@ -1,0 +1,42 @@
+diff --git a/upf-plugin/upf/sxu/upf_sxu_3_compile_rules.c b/upf-plugin/upf/sxu/upf_sxu_3_compile_rules.c
+index 10de03f..3f8e373 100644
+--- a/upf-plugin/upf/sxu/upf_sxu_3_compile_rules.c
++++ b/upf-plugin/upf/sxu/upf_sxu_3_compile_rules.c
+@@ -365,7 +365,21 @@ _pfcp_ie_bit_rate_to_bps (u64 rate)
+     return ((rate * 1000) + 7) / 8;
+ }
+ 
+-#define QER_MAXIMUM_BURST_SIZE_BYTES 10000
++/* The policer bucket holds QER_BURST_TIME_MS worth of traffic at the MBR, and
++ * at least QER_MINIMUM_BURST_SIZE_BYTES. A fixed 10 kB bucket (about seven
++ * full-size packets) drops most of every batch of packets the forwarding node
++ * receives, far below the MBR, because the bucket is refilled once per batch.
++ * 3GPP measures MBR/AMBR over an averaging window (2 s by default), so a
++ * 100 ms burst stays well inside it. */
++#define QER_MINIMUM_BURST_SIZE_BYTES 10000
++#define QER_BURST_TIME_MS            100
++
++static u32
++_qer_burst_size_bytes (u32 bytes_per_second)
++{
++  u64 burst = ((u64) bytes_per_second * QER_BURST_TIME_MS) / 1000;
++  return clib_max (burst, QER_MINIMUM_BURST_SIZE_BYTES);
++}
+ 
+ static void
+ _upf_sxu_stage_3_compile_qer (upf_sxu_t *sxu, u8 xid, sxu_slot_qer_t *slot,
+@@ -386,10 +400,10 @@ _upf_sxu_stage_3_compile_qer (upf_sxu_t *sxu, u8 xid, sxu_slot_qer_t *slot,
+ 
+           u32 bps = _pfcp_ie_bit_rate_to_bps (el->maximum_bitrate[dir]);
+           upf_debug ("rate %d => %d bps", el->maximum_bitrate[dir], bps);
+-          tokenbucket_init (&qer.policer_bytes[dir], 0, bps,
+-                            QER_MAXIMUM_BURST_SIZE_BYTES);
+-          upf_debug ("fill_time: %d/%d = %.6f", QER_MAXIMUM_BURST_SIZE_BYTES,
+-                     bps, qer.policer_bytes[dir].fill_time);
++          u32 burst = _qer_burst_size_bytes (bps);
++          tokenbucket_init (&qer.policer_bytes[dir], 0, bps, burst);
++          upf_debug ("fill_time: %d/%d = %.6f", burst, bps,
++                     qer.policer_bytes[dir].fill_time);
+         }
+     }
+ 
